@@ -374,5 +374,13 @@ class TestNoWineserverWithoutPrefix(unittest.TestCase):
         run.assert_not_called()
 
 
+class TestEmulatorLabel(unittest.TestCase):
+    def test_console_next_to_the_emulator(self):
+        self.assertEqual(engines.emulator_label("duckstation"), "DuckStation · PlayStation")
+        self.assertEqual(engines.emulator_label("dolphin"), "Dolphin · GameCube / Wii")
+        self.assertTrue(engines.emulator_label("ares").startswith("ares · "))   # muchas: «N consolas»
+        self.assertNotIn("/", engines.emulator_label("ares"))
+
+
 if __name__ == "__main__":
     unittest.main()

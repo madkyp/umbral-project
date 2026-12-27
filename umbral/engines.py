@@ -230,6 +230,18 @@ def install_hint(key: str) -> str:
     return f"sudo pacman -S {emu.package}"
 
 
+def emulator_label(key: str) -> str:
+    """Nombre del emulador con su consola, para reconocerlo: «DuckStation · PlayStation»,
+    «Dolphin · GameCube / Wii»; los que abren muchas, «ares · 8 consolas»."""
+    emu = EMULATORS[key]
+    names = [s.name for s in SYSTEMS.values() if key in s.emulators]
+    if key == "scummvm":
+        return f"{emu.name} · " + _("Aventuras gráficas")
+    if not names:
+        return emu.name
+    return f"{emu.name} · " + (" / ".join(names) if len(names) <= 3 else _("{0} consolas").format(len(names)))
+
+
 def systems_of(key: str) -> list[str]:
     """Sistemas que abre un emulador (para la lista de Sistema → Emuladores)."""
     return [s.short for s in SYSTEMS.values() if key in s.emulators]

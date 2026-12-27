@@ -1,7 +1,7 @@
 # Maintainer: madky
 pkgname=umbral
 pkgver=0.18.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Minimal Battle.net launcher for Arch/Hyprland: official client, WoW Forever, umu + Proton (GTK4/libadwaita)"
 arch=('any')
 url='https://github.com/madkyp/umbral-project'

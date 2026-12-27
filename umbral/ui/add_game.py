@@ -260,8 +260,8 @@ class AddGameDialog(Adw.Dialog):
             missing = []
             for sid in dict.fromkeys(x.system for x in c.extra["roms"]):
                 key, base = engines.emulator_for(sid)
-                if not base and engines.EMULATORS[key].name not in missing:
-                    missing.append(engines.EMULATORS[key].name)
+                if not base and engines.emulator_label(key) not in missing:
+                    missing.append(engines.emulator_label(key))
             if missing:
                 status = _("Faltan emuladores: {0}. Puedes añadir las ROMs igualmente e instalarlos en "
                            "Sistema → Emuladores.").format(", ".join(missing))

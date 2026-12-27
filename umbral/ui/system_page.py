@@ -323,7 +323,7 @@ class SystemPage(Adw.PreferencesPage):
         for key, emu in engines.EMULATORS.items():
             systems = engines.systems_of(key) or ([_("Aventuras gráficas")] if key == "scummvm" else [])
             how = engines.installed_as(key)
-            row = Adw.ActionRow(use_markup=False, title=emu.name,
+            row = Adw.ActionRow(use_markup=False, title=engines.emulator_label(key),
                                 subtitle=" · ".join(systems) + " — " + (how_label[how] if how else _("No instalado")))
             row.add_prefix(Gtk.Image(icon_name="object-select-symbolic" if how else "input-gaming-symbolic",
                                      css_classes=["success"] if how else []))
@@ -365,7 +365,7 @@ class SystemPage(Adw.PreferencesPage):
                 continue                      # solo para los emuladores que tienes
             ok, name, folder = engines.bios_status(check, root)
             system = engines.SYSTEMS[check.system]
-            title = f"{system.short} · {engines.EMULATORS[check.emulator].name}"
+            title = f"{system.name} · {engines.EMULATORS[check.emulator].name}"
             if ok:
                 sub = _("Encontrada: {0}").format(name) + (f" · {folder}" if folder else "")
             elif folder:
