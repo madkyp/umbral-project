@@ -296,6 +296,28 @@ class SystemPage(Adw.PreferencesPage):
                          tooltip_text=_("Ver el registro de instalación"))
         log.connect("clicked", lambda *_a: self.ctl.emit("show_log", "emuladores"))
         g.set_header_suffix(log)
+        inbox = engines.inbox_dir(self.ctl.games_root())
+        irow = Adw.ActionRow(use_markup=False, title=_("Carpeta para dejar ROMs"), subtitle=str(inbox),
+                             subtitle_selectable=True)
+        irow.add_prefix(Gtk.Image(icon_name="folder-download-symbolic"))
+        if not integration.has_places_shortcut(inbox):
+            sc = Gtk.Button(label=_("Añadir a la barra lateral"), valign=Gtk.Align.CENTER, css_classes=["flat"],
+                            tooltip_text=_("Un acceso en la barra lateral de Dolphin y de los diálogos de abrir archivos"))
+
+            def add_shortcut(btn):
+                try:
+                    integration.add_places_shortcut(inbox, engines.INBOX_NAME)
+                except OSError as e:
+                    btn.set_tooltip_text(str(e))
+                    return
+                btn.set_visible(False)
+            sc.connect("clicked", add_shortcut)
+            irow.add_suffix(sc)
+        ob = Gtk.Button(icon_name="folder-open-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                        tooltip_text=_("Abrir carpeta"))
+        ob.connect("clicked", lambda *_a: self._open(inbox))
+        irow.add_suffix(ob)
+        g.add(irow)
         how_label = {"package": _("Instalado (paquete)"), "flatpak": _("Instalado (Flathub)"),
                      "appimage": _("Instalado (AppImage)")}
         for key, emu in engines.EMULATORS.items():

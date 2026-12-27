@@ -160,6 +160,10 @@ class AddGameDialog(Adw.Dialog):
                 pass
         dlg.select_folder(self.get_root(), None, done)
 
+    def choose(self, path: str):
+        """Abre el diálogo ya con algo elegido (p. ej. la carpeta para dejar ROMs)."""
+        self._chosen(path)
+
     def _chosen(self, path: str):
         self.exe = path
         self.kinds_group.set_visible(False)

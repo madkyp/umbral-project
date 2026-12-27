@@ -781,6 +781,34 @@ def scan_roms(folder: Path, limit: int = 5000) -> list[Candidate]:
     return out
 
 
+# Carpeta para dejar ROMs: lo que se deja ahí aparece en la biblioteca como «ROMs nuevas» para añadirlo
+# (al añadirlas se mueven a Juegos/<sistema>/<juego> y la carpeta vuelve a quedar vacía).
+INBOX_NAME = "ROMs nuevas"
+_INBOX_MAIN = {e for e in ROM_EXTS if e not in BULK_SKIP} | {".iso", ".cue", ".chd"}
+
+
+def inbox_dir(games_root: Path) -> Path:
+    return games_root / INBOX_NAME
+
+
+def inbox_pending(games_root: Path, known: set[Path] | frozenset = frozenset(), limit: int = 2000) -> int:
+    """Cuántas ROMs o discos hay en la carpeta para dejar ROMs que aún no están en la biblioteca
+    (aproximado: no lee cabeceras, solo extensiones). Rápido: se llama al pintar la biblioteca."""
+    d = inbox_dir(games_root)
+    if not d.is_dir():
+        return 0
+    n = 0
+    try:
+        for x in d.rglob("*"):
+            if x.suffix.lower() in _INBOX_MAIN and x.is_file() and x.resolve() not in known:
+                n += 1
+                if n >= limit:
+                    break
+    except OSError:
+        return n
+    return n
+
+
 def summary(cands: list[Candidate]) -> str:
     """«GBA 8 · PS1 3 · SNES 1», en el orden de SYSTEMS."""
     counts: dict[str, int] = {}

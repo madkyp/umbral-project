@@ -161,6 +161,66 @@ def hyprland_hide_windows(class_rx: str, title_rx: str, seconds: int = 120) -> t
     out = (r.stdout + r.stderr).strip()
     return r.returncode == 0 and out == "ok", out
 
+# ---------------------------------------------------------------- accesos en el gestor de archivos
+
+def _xml_escape(t: str) -> str:
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def has_places_shortcut(folder: Path) -> bool:
+    uri = folder.as_uri()
+    gtk = _xdg_config() / "gtk-3.0" / "bookmarks"
+    kde = _xdg_data() / "user-places.xbel"
+    try:
+        if gtk.is_file() and any(line.split(" ", 1)[0] == uri for line in gtk.read_text().splitlines()):
+            return True
+        if kde.is_file() and f'href="{_xml_escape(uri)}"' in kde.read_text():
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def add_places_shortcut(folder: Path, title: str) -> bool:
+    """Acceso a la carpeta en la barra lateral: Dolphin y los diálogos de Qt (user-places.xbel) y los de
+    GTK/Nautilus (gtk-3.0/bookmarks). No duplica. Devuelve si añadió alguno."""
+    import time
+    folder.mkdir(parents=True, exist_ok=True)
+    uri = folder.as_uri()
+    added = False
+    gtk = _xdg_config() / "gtk-3.0" / "bookmarks"
+    lines = gtk.read_text().splitlines() if gtk.is_file() else []
+    if not any(line.split(" ", 1)[0] == uri for line in lines):
+        gtk.parent.mkdir(parents=True, exist_ok=True)
+        gtk.write_text("\n".join(lines + [f"{uri} {title}"]) + "\n")
+        added = True
+    kde = _xdg_data() / "user-places.xbel"
+    if kde.is_file():
+        text = kde.read_text()
+        href = f'href="{_xml_escape(uri)}"'
+        end = text.rfind("</xbel>")
+        if href not in text and end >= 0:
+            entry = (f' <bookmark {href}>\n  <title>{_xml_escape(title)}</title>\n  <info>\n'
+                     '   <metadata owner="http://freedesktop.org">\n    <bookmark:icon name="folder-games"/>\n'
+                     '   </metadata>\n   <metadata owner="http://www.kde.org">\n'
+                     f'    <ID>{int(time.time())}/umbral</ID>\n   </metadata>\n  </info>\n </bookmark>\n')
+            tmp = kde.with_suffix(".xbel.umbral-tmp")
+            tmp.write_text(text[:end] + entry + text[end:])
+            os.replace(tmp, kde)
+            added = True
+    return added
+
+
+def _xdg_config() -> Path:
+    v = os.environ.get("XDG_CONFIG_HOME", "")
+    return Path(v) if v.startswith("/") else Path.home() / ".config"
+
+
+def _xdg_data() -> Path:
+    v = os.environ.get("XDG_DATA_HOME", "")
+    return Path(v) if v.startswith("/") else Path.home() / ".local/share"
+
+
 # ---------------------------------------------------------------- Crisol (gestor de mods)
 
 def crisol_bin() -> str | None:

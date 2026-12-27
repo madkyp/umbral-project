@@ -105,11 +105,68 @@ class MainWindow(Adw.ApplicationWindow):
         ctl.connect(self._on_event)
         # Cerrar la ventana = seguir en segundo plano con el icono de la bandeja
         self.connect("close-request", self._on_close)
+        self._inbox_count = 0
+        self._watch_inbox()
         self.rebuild_library()
         GLib.timeout_add_seconds(20, self._periodic)
         # Al volver a la ventana (p. ej. tras instalar o borrar un juego) se revisa la biblioteca
         self.connect("notify::is-active", lambda *_a: self.is_active() and self.ctl.sync_library())
         GLib.timeout_add_seconds(3, self._scan_external)
+
+    # ---------------------------------------------------------------- carpeta para dejar ROMs
+    def _watch_inbox(self):
+        """Lo que se deja en «ROMs nuevas» aparece al momento como aviso en la biblioteca."""
+        self._inbox_monitor = None
+        d = engines.inbox_dir(self.ctl.games_root())
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            self._inbox_monitor = Gio.File.new_for_path(str(d)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        except (OSError, GLib.Error):
+            return
+        wanted = {Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.DELETED, Gio.FileMonitorEvent.MOVED_IN,
+                  Gio.FileMonitorEvent.MOVED_OUT, Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.CHANGES_DONE_HINT}
+
+        def changed(_m, _f, _o, ev):
+            # mientras se copia un disco llegan muchos avisos: solo se repinta si cambia la cuenta
+            if ev in wanted and self._inbox_pending() != self._inbox_count:
+                self._queue_rebuild()
+        self._inbox_monitor.connect("changed", changed)
+
+    def _inbox_pending(self) -> int:
+        known = set()
+        for g in self.ctl.cfg.games:
+            if g.kind == engines.EMULATOR and g.exe:
+                try:
+                    known.add(Path(g.exe).resolve())
+                except OSError:
+                    pass
+        return engines.inbox_pending(self.ctl.games_root(), known)
+
+    def _open_inbox(self, *_a):
+        d = engines.inbox_dir(self.ctl.games_root())
+        d.mkdir(parents=True, exist_ok=True)
+        Gtk.FileLauncher(file=Gio.File.new_for_path(str(d))).launch(self, None, None)
+
+    def _add_inbox(self, *_a):
+        dlg = AddGameDialog(self.ctl, lambda g: GameSettings(self.ctl, g).present(self))
+        dlg.present(self)
+        dlg.choose(str(engines.inbox_dir(self.ctl.games_root())))
+
+    def _inbox_banner(self) -> Gtk.Widget:
+        box = Gtk.Box(spacing=12, css_classes=["card", "inbox-banner"])
+        box.append(Gtk.Image(icon_name="folder-download-symbolic", margin_start=14, pixel_size=22))
+        txt = Gtk.Label(xalign=0, hexpand=True, wrap=True, margin_top=12, margin_bottom=12,
+                        label=_("Hay ROMs nuevas en «{0}». Añádelas a la biblioteca: se guardan en su carpeta "
+                                "(Juegos/<sistema>/<juego>) y la carpeta vuelve a quedar vacía.")
+                        .format(engines.INBOX_NAME))
+        box.append(txt)
+        see = Gtk.Button(label=_("Ver carpeta"), valign=Gtk.Align.CENTER, css_classes=["flat"])
+        see.connect("clicked", self._open_inbox)
+        box.append(see)
+        add = Gtk.Button(label=_("Añadir"), valign=Gtk.Align.CENTER, margin_end=12, css_classes=["suggested-action", "pill"])
+        add.connect("clicked", self._add_inbox)
+        box.append(add)
+        return box
 
     # ---------------------------------------------------------------- eventos
     def _on_event(self, ev: str, *a):
@@ -203,6 +260,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._bars.clear()
         self._hero_widget = self._top_banner()
         self.library_box.append(self._hero_widget)
+        self._inbox_count = self._inbox_pending()
+        if self._inbox_count:
+            self.library_box.append(self._inbox_banner())
         games = [g for g in self.ctl.cfg.games if g.id != BATTLENET_ID and not g.hidden]
         blizzard = sorted((g for g in games if g.kind == "blizzard"),
                           key=lambda g: (not g.product.startswith("wow"), g.name.lower()))
@@ -333,6 +393,12 @@ class MainWindow(Adw.ApplicationWindow):
                                transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT)
             head.append(lupa)
             head.append(rev)
+            head.append(Gtk.Box(hexpand=True))
+            inbox = Gtk.Button(css_classes=["flat"], valign=Gtk.Align.CENTER,
+                               tooltip_text=_("Carpeta para dejar ROMs: lo que pongas ahí aparece aquí para añadirlo"))
+            inbox.set_child(Adw.ButtonContent(icon_name="folder-download-symbolic", label=_("Carpeta de ROMs")))
+            inbox.connect("clicked", self._open_inbox)
+            head.append(inbox)
             self.library_box.append(head)
             self._search_entry, self._search_toggle, self._search_rev = entry, lupa, rev
             lupa.connect("toggled", lambda b: self._show_search(b.get_active()))
