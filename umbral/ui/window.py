@@ -264,15 +264,43 @@ class MainWindow(Adw.ApplicationWindow):
         if self._inbox_count:
             self.library_box.append(self._inbox_banner())
         games = [g for g in self.ctl.cfg.games if g.id != BATTLENET_ID and not g.hidden]
-        blizzard = sorted((g for g in games if g.kind == "blizzard"),
-                          key=lambda g: (not g.product.startswith("wow"), g.name.lower()))
-        mine = [g for g in games if g.kind != "blizzard"]
-        self._mine = {g.id: g for g in mine}
-        self._folded = {g.id: _fold(g.name) for g in mine}
-        # Cada biblioteca solo aparece si tiene algo
-        self._section(_('Biblioteca Battle.net'), blizzard)
-        self._section(_('Mis juegos y programas'), mine, filters=True)
+        self._mine = {g.id: g for g in games}
+        self._folded = {g.id: _fold(g.name) for g in games}
+        self._recent = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.library_box.append(self._recent)
+        self._refresh_recent()
+        self._section(_("Colección"), games, filters=True)
         self._flush_css()
+
+    def _refresh_recent(self):
+        while (child := self._recent.get_first_child()) is not None:
+            self._recent.remove(child)
+        games = sorted((g for g in self._mine.values() if g.last_played and not self.ctl.is_running(g.id)
+                        and g.id not in self.ctl.update_progress and not self.ctl.direct_pending(g.id)
+                        and not (g.kind == "custom" and installers.is_installer(g.exe))),
+                       key=lambda g: g.last_played, reverse=True)
+        self._recent.set_visible(bool(games) and not self._search_open
+                                 and self.ctl.cfg.settings.library_filter == "all")
+        if not games:
+            return
+        self._recent.append(Gtk.Label(label=_("Continuar jugando"), xalign=0, css_classes=["title-3"]))
+        row = Gtk.Box(spacing=12, homogeneous=True)
+        self._recent.append(row)
+        for g in games[:1 if self.narrow else 3]:
+            button = Gtk.Button(css_classes=["resume"], tooltip_text=g.name, hexpand=True)
+            content = Gtk.Box(spacing=12)
+            icon = self.ctl.game_icon(g)
+            img = Gtk.Image.new_from_file(str(icon[0])) if icon and icon[0] else Gtk.Image(icon_name="input-gaming-symbolic")
+            img.set_pixel_size(36)
+            content.append(img)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
+            text.append(Gtk.Label(label=g.name, ellipsize=3, max_width_chars=1, xalign=0, css_classes=["heading"]))
+            text.append(Gtk.Label(label=playtime.summary(g.playtime, g.last_played), xalign=0, css_classes=["caption"]))
+            content.append(text)
+            content.append(Gtk.Image(icon_name="media-playback-start-symbolic"))
+            button.set_child(content)
+            button.connect("clicked", lambda b, gid=g.id: self.ctl.launch_game(gid))
+            row.append(button)
 
     def _top_banner(self) -> Gtk.Widget:
         if not self.ctl.battlenet_ready() and not self.ctl.is_running(BATTLENET_ID):
@@ -322,6 +350,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._queue_rebuild()                      # juego nuevo o desconocido: reconstrucción
             return
         child.set_child(self._card(g))
+        self._refresh_recent()
         self._flush_css()
         if gid in self._mine and self.ctl.cfg.settings.library_sort != "name" and self._mine_flow:
             self._mine_flow.invalidate_sort()        # el tiempo o la fecha pueden cambiar el orden
@@ -350,6 +379,8 @@ class MainWindow(Adw.ApplicationWindow):
         if g is None:
             return True
         current = self.ctl.cfg.settings.library_filter
+        if current == "favorites":
+            return g.favorite and _fold(self._search_text) in self._folded.get(gid, "")
         if current != "all" and self._category(g) != current:
             return False
         return _fold(self._search_text) in self._folded.get(gid, "")
@@ -357,6 +388,8 @@ class MainWindow(Adw.ApplicationWindow):
     @staticmethod
     def _category(g: Game) -> str:
         """Filtro al que pertenece un juego: windows, scummvm, sys:<sistema> u other."""
+        if g.kind == "blizzard":
+            return "blizzard"
         if g.kind in ("custom", "battlenet"):
             return "windows"
         if g.kind == engines.SCUMMVM:
@@ -370,10 +403,10 @@ class MainWindow(Adw.ApplicationWindow):
         counts: dict[str, int] = {}
         for g in games:
             counts[self._category(g)] = counts.get(self._category(g), 0) + 1
-        order = [("windows", "Windows"), ("scummvm", "ScummVM")]
+        order = [("blizzard", "Battle.net"), ("windows", "Windows"), ("scummvm", "ScummVM")]
         order += [(f"sys:{sid}", s.short) for sid, s in engines.SYSTEMS.items()]
         order.append(("other", _("Otros")))
-        return [("all", _("Todos"), len(games))] + [(k, label, counts[k]) for k, label in order if k in counts]
+        return [("all", _("Todos"), len(games)), ("favorites", _("Favoritos"), sum(g.favorite for g in games))] + [(k, label, counts[k]) for k, label in order if k in counts]
 
     def _section(self, title: str, games: list[Game], filters: bool = False):
         if not games:
@@ -387,7 +420,7 @@ class MainWindow(Adw.ApplicationWindow):
             lupa = Gtk.ToggleButton(icon_name="system-search-symbolic", css_classes=["flat", "circular"],
                                     valign=Gtk.Align.CENTER, active=self._search_open,
                                     tooltip_text=_("Buscar por título (Ctrl+F)"))
-            entry = Gtk.SearchEntry(placeholder_text=_("Buscar por título…"), width_request=280,
+            entry = Gtk.SearchEntry(placeholder_text=_("Buscar por título…"), width_request=160,
                                     valign=Gtk.Align.CENTER, text=self._search_text)
             rev = Gtk.Revealer(child=entry, reveal_child=self._search_open, transition_duration=180,
                                transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT)
@@ -398,6 +431,12 @@ class MainWindow(Adw.ApplicationWindow):
                                tooltip_text=_("Carpeta para dejar ROMs: lo que pongas ahí aparece aquí para añadirlo"))
             inbox.set_child(Adw.ButtonContent(icon_name="folder-download-symbolic", label=_("Carpeta de ROMs")))
             inbox.connect("clicked", self._open_inbox)
+            layout = Gtk.Button(icon_name="view-grid-symbolic" if self.ctl.cfg.settings.list_view else "view-list-symbolic",
+                                tooltip_text=_("Cambiar vista"), css_classes=["flat"])
+            layout.connect("clicked", self._toggle_layout)
+            head.append(layout)
+            if self.narrow:
+                inbox.set_icon_name("folder-download-symbolic")
             head.append(inbox)
             self.library_box.append(head)
             self._search_entry, self._search_toggle, self._search_rev = entry, lupa, rev
@@ -443,7 +482,10 @@ class MainWindow(Adw.ApplicationWindow):
                 self.ctl.cfg.settings.library_filter = current      # el filtro guardado ya no existe
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, halign=Gtk.Align.START,
                            column_spacing=18, row_spacing=18, min_children_per_line=1,
-                           max_children_per_line=6)
+                           max_children_per_line=1 if self.ctl.cfg.settings.list_view else 6)
+        if self.ctl.cfg.settings.list_view:
+            flow.set_halign(Gtk.Align.FILL)
+            flow.set_row_spacing(6)
         for g in games:                      # todas: filtros y búsqueda solo ocultan tarjetas
             flow.append(self._card(g))
             child = flow.get_last_child()
@@ -465,6 +507,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _show_search(self, show: bool):
         """Lupa: abre el buscador junto al título; al cerrarlo se borra la búsqueda."""
         self._search_open = show
+        self._refresh_recent()
         if self._search_toggle.get_active() != show:
             self._search_toggle.set_active(show)
         self._search_rev.set_reveal_child(show)
@@ -488,7 +531,9 @@ class MainWindow(Adw.ApplicationWindow):
         q = _fold(self._search_text)
         any_match = any(self._visible(c) for c in self._cards.values() if c.get_name() in self._mine)
         self._no_match.set_label(_("Ningún juego coincide con «{0}».").format(self._search_text))
-        self._no_match.set_visible(bool(q) and not any_match)
+        if not q:
+            self._no_match.set_label(_("Pulsa la estrella de una portada para añadir favoritos."))
+        self._no_match.set_visible(not any_match)
 
     def _set_sort(self, key: str):
         if self.ctl.cfg.settings.library_sort == key:
@@ -502,6 +547,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self.ctl.cfg.settings.library_filter == key:
             return
         self.ctl.cfg.settings.library_filter = key
+        self._refresh_recent()
         self.ctl.save()
         chip = getattr(self, "_chips", {}).get(key)
         if chip is not None and not chip.get_active():
@@ -590,7 +636,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _setup_prompt(self) -> Gtk.Widget:
         # Adw.StatusPage lleva su propio scroll y se colapsa dentro de otro: caja propia.
         hero, top = self._hero_box()
-        top.append(Gtk.Image(icon_name="system-software-install-symbolic", pixel_size=64,
+        top.append(Gtk.Image(icon_name="system-software-install-symbolic", pixel_size=40,
                               css_classes=["hero-icon"], valign=Gtk.Align.CENTER))
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER, hexpand=True)
         text.append(Gtk.Label(label=_('Configura Battle.net'), xalign=0, wrap=True, css_classes=["hero-title"]))
@@ -611,11 +657,11 @@ class MainWindow(Adw.ApplicationWindow):
         icon = self.ctl.icon(str(client), "battlenet") if client else None
         if icon and icon[0]:
             logo = Gtk.Image.new_from_file(str(icon[0]))
-            logo.set_pixel_size(80)
+            logo.set_pixel_size(44)
             logo.set_valign(Gtk.Align.CENTER)
             top.append(logo)
         else:
-            top.append(Gtk.Image(icon_name="network-server-symbolic", pixel_size=64,
+            top.append(Gtk.Image(icon_name="network-server-symbolic", pixel_size=40,
                                   css_classes=["hero-icon"], valign=Gtk.Align.CENTER))
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER, hexpand=True)
         row = Gtk.Box(spacing=10)
@@ -665,6 +711,17 @@ class MainWindow(Adw.ApplicationWindow):
             m.append_section(None, s3)
         return m
 
+    def _toggle_layout(self, *_args):
+        settings = self.ctl.cfg.settings
+        settings.list_view = not settings.list_view
+        self.ctl.save()
+        self._queue_rebuild()
+
+    def _favorite(self, g):
+        g.favorite = not g.favorite
+        self.ctl.save()
+        self._queue_rebuild()
+
     def _card(self, g: Game) -> Gtk.Widget:
         running = self.ctl.is_running(g.id)
         st = self.ctl.state(g.id)
@@ -678,9 +735,26 @@ class MainWindow(Adw.ApplicationWindow):
             badge_txt = engines.short_label(g)
         if g.product == "wow_classic_beta":
             badge_txt = "Beta"
-        if badge_txt:
+        compact = self.ctl.cfg.settings.list_view
+        if compact:
+            card.set_orientation(Gtk.Orientation.HORIZONTAL)
+            card.add_css_class("compact")
+            cover.set_size_request(116, 100)
+            if isinstance(cover.get_child(), Gtk.Image):
+                cover.get_child().set_pixel_size(48)
+        if badge_txt and not compact:
             cover.add_overlay(Gtk.Label(label=badge_txt, css_classes=["cover-badge"],
                                         halign=Gtk.Align.START, valign=Gtk.Align.START))
+        from .details import show_details
+        details = Gtk.Button(css_classes=["cover-link"], tooltip_text=_("Ficha y diagnóstico"))
+        details.connect("clicked", lambda *_a: show_details(self, g))
+        cover.add_overlay(details)
+        star = Gtk.Button(icon_name="starred-symbolic" if g.favorite else "non-starred-symbolic",
+                          css_classes=["circular", "favorite"] + (["selected"] if g.favorite else []),
+                          halign=Gtk.Align.END, valign=Gtk.Align.START,
+                          tooltip_text=_("Quitar de favoritos") if g.favorite else _("Añadir a favoritos"))
+        star.connect("clicked", lambda *_a: self._favorite(g))
+        cover.add_overlay(star)
         card.append(cover)
 
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=14,
@@ -756,7 +830,13 @@ class MainWindow(Adw.ApplicationWindow):
         m.append(_('Quitar de la biblioteca'), f"win.game-remove::{g.id}")
         actions.append(Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=m,
                                       css_classes=["flat", "circular"], valign=Gtk.Align.CENTER))
-        info.append(actions)
+        if compact and not self.narrow:
+            info.set_hexpand(True)
+            info.set_valign(Gtk.Align.CENTER)
+            actions.set_valign(Gtk.Align.CENTER)
+            actions.set_margin_end(14)
+        else:
+            info.append(actions)
         if progress is not None:                       # barra de progreso bajo «Jugar»
             bar = Gtk.ProgressBar(fraction=progress.fraction, css_classes=["update-bar"])
             text = Gtk.Label(label=agent.describe(progress), xalign=0, css_classes=["caption", "dim-label"],
@@ -767,6 +847,8 @@ class MainWindow(Adw.ApplicationWindow):
         else:
             self._bars.pop(g.id, None)
         card.append(info)
+        if compact and not self.narrow:
+            card.append(actions)
         return card
 
 

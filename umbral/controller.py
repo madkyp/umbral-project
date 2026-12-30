@@ -483,7 +483,7 @@ class Controller:
         self._update_check_busy = True
 
         def work():
-            found = {g.id: updates.check(g.exe, g.product) for g in games}
+            found = {g.id: updates.check(g.exe, g.product, background=True) for g in games}
 
             def done():
                 def key(st):

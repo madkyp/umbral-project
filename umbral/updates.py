@@ -8,6 +8,9 @@ https://<región>.version.battle.net/v2/products/<producto>/versions
 from __future__ import annotations
 
 import logging
+import time
+import urllib.error
+from contextlib import closing
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +19,7 @@ from .i18n import _
 log = logging.getLogger(__name__)
 
 VERSIONS_URL = "https://{region}.version.battle.net/v2/products/{product}/versions"
+_retry_after = {}
 REGIONS = {"us", "eu", "kr", "tw", "cn"}
 
 
@@ -78,17 +82,31 @@ def compare(local: dict[str, str] | None, remote_rows: list[dict[str, str]], reg
         return UpdateStatus("unknown", reason=_('El servidor no publica la región «{0}»').format(region))
     lv = local.get("Version") or ""
     rv = remote.get("VersionsName", "")
-    if local.get("Build Key", "").lower() == remote.get("BuildConfig", "").lower():
+    left, right = local.get("Build Key", "").strip(), remote.get("BuildConfig", "").strip()
+    if not left or not right:
+        return UpdateStatus("unknown", lv, rv, reason=_("Datos de versión incompletos"))
+    if left.lower() == right.lower():
         return UpdateStatus("ok", lv or rv, rv)
     return UpdateStatus("update", lv, rv)
 
 
-def check(exe: str, product: str) -> UpdateStatus:
+def check(exe: str, product: str, *, background=False) -> UpdateStatus:
     local = local_build(exe, product)
     region = (local or {}).get("Branch", "us").lower()
     region = region if region in REGIONS else "us"
+    key = product, region
+    unavailable = UpdateStatus("unknown", reason=_("Versión no publicada para esta región"))
+    if background and _retry_after.get(key, 0) > time.monotonic():
+        return unavailable
     try:
         rows = fetch_remote(product, region)
+        _retry_after.pop(key, None)
+    except urllib.error.HTTPError as error:
+        with closing(error):
+            if error.code == 404:
+                _retry_after[key] = time.monotonic() + 6 * 3600
+                return unavailable
+            return UpdateStatus("unknown", reason=f"HTTP {error.code}")
     except OSError as e:
         log.warning("No se pudo comprobar la versión de %s: %s", product, e)
         return UpdateStatus("unknown", reason=_('Sin conexión con el servidor de versiones ({0})').format(e))

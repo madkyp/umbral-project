@@ -3,7 +3,7 @@
 # 閾 Umbral
 
 [![tests](https://github.com/madkyp/umbral-project/actions/workflows/tests.yml/badge.svg)](https://github.com/madkyp/umbral-project/actions/workflows/tests.yml)
-![Version 0.17.3](https://img.shields.io/badge/version-0.17.3-informational)
+![Version 0.19.0](https://img.shields.io/badge/version-0.19.0-informational)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Arch / CachyOS](https://img.shields.io/badge/Arch%20%2F%20CachyOS-Hyprland-1793d1)
@@ -54,7 +54,9 @@ The check compares the build in the game's `.build.info` with Blizzard's officia
 ### 🔄 Update Umbral from Umbral
 **System → Umbral** checks GitHub for a newer version (on start and every 6 hours) and offers **Update to X**: it clones the repo to `~/.cache/umbral`, builds the package with `makepkg` as your user and installs it with `pkexec pacman -U` (the only step that asks for your password), then offers to restart. It replaces `git pull && makepkg -sif`. Only available when Umbral is installed as a package; needs `git` and `base-devel`.
 
-### 📚 Two libraries
+### 📚 Unified library
+Search all games together, star favorites, switch to list view or open a cover for launch diagnostics.
+
 - **Battle.net library** — games installed from Battle.net appear by themselves (read from Battle.net's `product.db`, with a folder-scan fallback) and disappear when they are uninstalled or the prefix is deleted.
 - **My games and programs** — anything you add with **Add**:
   - `.exe` files, `.msi` installers (run through `msiexec`) and `.bat` scripts (through `cmd`).

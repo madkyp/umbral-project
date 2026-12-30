@@ -87,6 +87,7 @@ class Game:
     product: str = ""         # uid de Battle.net (p. ej. wow_classic_beta)
     auto: bool = False        # generado por el detector; se refresca solo
     hidden: bool = False
+    favorite: bool = False
     cover: str = ""           # imagen elegida por el usuario (copia en ~/.local/share/umbral/covers)
     icon: str = ""            # icono elegido por el usuario (sustituye al extraído del .exe)
     playtime: int = 0         # segundos jugados en total
@@ -119,6 +120,7 @@ class Settings:
     welcome_done: bool = False   # ya se mostró la ventana de bienvenida
     theme: str = ""              # "" = el del sistema (oscuro si no dice nada), "dark" o "light"
     theme_chosen: bool = False   # el usuario eligió el tema (sin esto se sigue al sistema, sea cual sea `theme`)
+    list_view: bool = False
     library_filter: str = "all"  # filtro de «Mis juegos»: all, windows, scummvm, sys:<sistema>, other
     library_sort: str = "name"   # orden de «Mis juegos»: name, recent, playtime
 

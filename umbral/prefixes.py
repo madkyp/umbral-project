@@ -147,15 +147,20 @@ def backup(path: Path, reason: str = "") -> Path:
     import subprocess
     dest_dir = backup_dir(path)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns()}"
     tag = re.sub(r"[^A-Za-z0-9._-]", "_", proton_version(path) or "desconocido")
     dest = dest_dir / f"{stamp}_{tag}.tar.zst"
-    cmd = ["tar", "--zstd", "-cf", str(dest), "-C", str(path)]
+    partial = dest.with_suffix(".partial")
+    cmd = ["tar", "--zstd", "-cf", str(partial), "-C", str(path)]
     cmd += [f"--exclude={e}" for e in BACKUP_EXCLUDES] + ["."]
     r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode not in (0, 1):   # 1 = algún archivo cambió durante la copia
-        dest.unlink(missing_ok=True)
+    if r.returncode == 0:
+        r = subprocess.run(["tar", "--zstd", "-tf", str(partial)], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.PIPE, text=True)
+    if r.returncode:
+        partial.unlink(missing_ok=True)
         raise PrefixError(_('No se pudo copiar el prefijo: {0}').format(r.stderr.strip()[-300:]))
+    partial.replace(dest)
     for old in sorted(dest_dir.glob("*.tar.zst"))[:-KEEP_BACKUPS]:
         old.unlink(missing_ok=True)
     return dest
