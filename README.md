@@ -11,9 +11,13 @@
 ![umu + Proton](https://img.shields.io/badge/umu-Proton-b9a3e3)
 [![Works with Gaming Deck](https://img.shields.io/badge/works%20with-Gaming%20Deck-5eead4)](https://github.com/madkyp/gaming-deck)
 
-**A minimal Battle.net launcher for Arch / CachyOS + Hyprland**, built with GTK4 / libadwaita and running games through [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) + Proton.
+**Umbral is a GTK4 and libadwaita game launcher for Arch Linux and CachyOS.** Bring Battle.net games, Windows programs, ScummVM adventures and console games into one searchable collection.
 
-Umbral installs the **official Battle.net client** in its own Proton prefix (or imports the one you already have from Faugus, Lutris…), detects the games you install from it — **World of Warcraft: Forever** first — and launches them with one click, checking for updates first without even opening Battle.net. It can also run any other Windows `.exe`, `.msi` or `.bat` in its own prefix, classic adventures through **ScummVM** and console games through the emulator you have installed — it works out which one each game needs.
+![Umbral 0.19.0 showing recent games, favorites and the cover grid](screenshots/library.png)
+
+[Installation](#install-umbral) · [Screenshots](#gallery) · [Usage](#using-umbral)
+
+Umbral installs the official Battle.net client in a dedicated Proton prefix or imports an existing one from tools such as Faugus or Lutris. It detects installed games and checks for updates before launching. When your build is current, you can start the game directly without opening Battle.net.
 
 > *Umbral* is Spanish for *threshold*: the doorway between your Linux desktop and your Windows games.
 
@@ -33,6 +37,8 @@ Umbral installs the **official Battle.net client** in its own Proton prefix (or 
 - Ships with the environment that makes Battle.net work today: `WINE_SIMULATE_WRITECOPY=1` (no more blank window) and XWayland.
 - **Repair menu**: clear the client cache, reset the Agent (*"went to sleep"* error), re-run the installer, optional `winetricks` dependencies, `wineserver -k`, recreate the prefix **keeping your games**, restore a prefix backup.
 
+Prefix backups exclude game directories under Program Files and the shader cache. Umbral checks that it can read the archive before rotating older copies. Keep separate backups of your games and saves.
+
 ### ▶️ One-click Play, with an update check
 When you press **Play** on a Blizzard game:
 
@@ -46,6 +52,8 @@ The check compares the build in the game's `.build.info` with Blizzard's officia
 
 **Updates at a glance**: in the background (on start, every 15 minutes and when Battle.net closes) Umbral compares each installed Blizzard game with Blizzard's version server — read-only, without opening Battle.net — and the card shows *Update available* with an **Update game** button. While Battle.net downloads a patch, the card shows a **progress bar** under the button (*"Updating 42 % · 12.3 MB/s · 8 min"*) and a notification when the game is up to date. The progress comes from the Agent — the program that actually downloads for Battle.net — which Umbral finds on its local port with a `GET` request.
 
+If Blizzard returns HTTP 404 for a product and region, Umbral pauses background checks for that pair for six hours. Pressing **Play** still checks on demand. Missing build identifiers produce an unknown status.
+
 **Update from Umbral (experimental)** — also what **Play** does when a new version is out: Umbral opens Battle.net if it isn't running, asks its Agent to update that game — the same `POST /update` Battle.net sends when you press its button — shows the progress bar, and closes Battle.net afterwards if it was the one that opened it. The Agent can't be started on its own (its session key is handed to Battle.net through an internal channel, and with no client connected it shuts itself down after ~20 s), so Battle.net does run, but on **Hyprland** Umbral opens its window hidden in a special workspace (a runtime window rule, your config isn't touched) and you never see it. On other desktops its window appears for the duration of the update. It is only offered when a pending update was detected, and it is the only request Umbral ever sends to the Agent.
 
 ### 🪟 Open any Windows program without adding it
@@ -55,10 +63,19 @@ The check compares the build in the game's `.build.info` with Blizzard's officia
 **System → Umbral** checks GitHub for a newer version (on start and every 6 hours) and offers **Update to X**: it clones the repo to `~/.cache/umbral`, builds the package with `makepkg` as your user and installs it with `pkexec pacman -U` (the only step that asks for your password), then offers to restart. It replaces `git pull && makepkg -sif`. Only available when Umbral is installed as a package; needs `git` and `base-devel`.
 
 ### 📚 Unified library
-Search all games together, star favorites, switch to list view or open a cover for launch diagnostics.
+**New in 0.19.0** · Use **Continue playing** to launch up to three recent titles. Select **All** and close the search box to bring that row back.
 
-- **Battle.net library** — games installed from Battle.net appear by themselves (read from Battle.net's `product.db`, with a folder-scan fallback) and disappear when they are uninstalled or the prefix is deleted.
-- **My games and programs** — anything you add with **Add**:
+| To… | In the collection |
+|---|---|
+| Find a game | Press **Ctrl+F** and type part of a title. Search ignores case and accents. |
+| Keep a favorite handy | Click the star on its cover, then select **Favorites**. Click the star again to remove it. |
+| Browse a large library | Switch between the cover grid and compact list beside **ROMs folder**. Filter by platform or sort by name, recent activity or playtime. Umbral remembers the view, filter and sort order. |
+| Diagnose a launch problem | Click the cover to check the file path, prefix and Proton runner or native engine. Open **View log** or **Settings** from the same panel. |
+
+**Adding games**
+
+- **Battle.net** — games installed from Battle.net appear by themselves (read from Battle.net's `product.db`, with a folder-scan fallback) and disappear when they are uninstalled or the prefix is deleted.
+- **Other games and programs** — anything you add with **Add**:
   - `.exe` files, `.msi` installers (run through `msiexec`) and `.bat` scripts (through `cmd`).
   - Each one in its **own prefix** (recommended) or in the Battle.net one.
   - **Not everything goes through Wine** — Umbral identifies what you pick and proposes how to open it:
@@ -89,9 +106,8 @@ Search all games together, star favorites, switch to list view or open a cover f
   - by default the **game's own icon** (extracted from the `.exe`) sits in the logo slot over its dominant colour;
   - a **cover image** you pick is shown **whole, edge to edge** — no cropping or zoom, the spare space takes the image's colour;
   - a custom **icon** is fitted into the logo slot keeping its transparency.
-- **Finding your games**: filters by type in *My games and programs* (Windows, ScummVM, GBA, PS1…, only the ones you have); a search by title (🔍 or Ctrl+F, ignoring case and accents) and sorting by name, recently played or most played — all remembered.
 - **A whole folder of ROMs at once**: pick a folder in *Add → Folder…* and Umbral finds every ROM and disc image in it (a `.cue`'s tracks or a `.m3u`'s discs count as one game), shows a summary (*"GBA 8 · PS1 3 · SNES 1"*), warns about missing emulators and files each one into its system folder.
-- **A folder to drop ROMs in**: `~/Games/umbral/games/ROMs nuevas/` (the **ROMs folder** button next to *My games and programs*). Whatever lands there shows up at once as a banner in the library; **Add** files each ROM into its system folder and leaves the drop folder empty again. *System → Emulators* can put it in Dolphin's sidebar and in file dialogs.
+- **A folder to drop ROMs in**: `~/Games/umbral/games/ROMs nuevas/` (the **ROMs folder** button in *Collection*). Whatever lands there shows up at once as a banner in the library; **Add** files each ROM into its system folder and leaves the drop folder empty again. *System → Emulators* can put it in Dolphin's sidebar and in file dialogs.
 - **BIOS check** (*System → BIOS*): for the emulators you have, whether they find the BIOS of PS1, PS2, Saturn, Mega CD, Neo Geo or Atari 5200/800 — looked up where each emulator really looks (checked in their source) — and the folder to put it in. Umbral never includes a BIOS. Launching a game whose BIOS is missing says so in the log.
 - **[SteamGridDB](https://www.steamgriddb.com/) covers**: games you add get a cover automatically, and a gallery in each game's settings lets you pick community covers or logos. The automatic one is chosen by **how well the title matches** (several searches: without version or region tags, each part of "A - B"; also the original title Umbral detected, e.g. the one ScummVM reports), and if nothing is close enough it keeps the icon rather than another game's cover. Needs your free API key (*System → SteamGridDB*), stored only on your machine.
 - **Playtime**: total hours and last session on every card (*"3 h 20 min · today"*), saved every minute — also when WoW is started through Battle.net.
@@ -119,23 +135,37 @@ Search all games together, star favorites, switch to list view or open a cover f
 
 ---
 
+<a id="gallery"></a>
+
 ## 📸 Screenshots
 
-| LIBRARY | SYSTEM |
+These screenshots show Umbral 0.19.0 with sample games, session times, hardware and logs. The diagnostics example shows what happens when a game file has moved.
+
+| Compact list | Game details |
 |---|---|
-| ![Library — Battle.net games and your own, with one-click Play](screenshots/library.png) | ![System — GPU diagnostics and Proton runners](screenshots/system.png) |
+| ![Recent games and a compact list of titles](screenshots/list.png) | ![Local diagnostics flag a missing executable](screenshots/details.png) |
+| **Add a game** | **System** |
+| ![Add a file or folder to the collection](screenshots/add-game.png) | ![GPU, Proton runners and emulators](screenshots/system.png) |
 
-| GAME SETTINGS · GENERAL | GAME SETTINGS · PERFORMANCE | GAME SETTINGS · GPU |
-|---|---|---|
-| ![General — update check, graphics API, cover and icon](screenshots/settings-general.png) | ![Performance — MangoHud, Proton options and tools](screenshots/settings-performance.png) | ![GPU — detected card and the variables Umbral applies](screenshots/settings-gpu.png) |
+<details>
+<summary>Per-game settings and logs</summary>
 
-| ADD A GAME | LOG CONSOLE |
+| General | Performance |
 |---|---|
-| ![Add — any .exe/.msi/.bat, own prefix, move it out of Downloads](screenshots/add-game.png) | ![Console — the exact command, GPU in use and Proton output](screenshots/console.png) |
+| ![Executable, artwork and runner](screenshots/settings-general.png) | ![Overlay, frame rate and Proton settings](screenshots/settings-performance.png) |
+| **GPU** | **Log console** |
+| ![GPU selection and environment variables](screenshots/settings-gpu.png) | ![Example session log](screenshots/console.png) |
 
-| FIRST RUN | SETUP WIZARD | INSTALL |
+</details>
+
+<details>
+<summary>Battle.net setup</summary>
+
+| First run | Setup wizard | Installation |
 |---|---|---|
-| ![First run — set up Battle.net](screenshots/setup.png) | ![Wizard — new prefix or import an existing one](screenshots/setup-wizard.png) | ![Install — runner, prefix, official installer](screenshots/setup-install.png) |
+| ![Start Battle.net setup](screenshots/setup.png) | ![Choose a Proton prefix](screenshots/setup-wizard.png) | ![Select a runner and installation path](screenshots/setup-install.png) |
+
+</details>
 
 ---
 
@@ -160,6 +190,8 @@ Search all games together, star favorites, switch to list view or open a cover f
 A Proton build is needed to run games: Umbral detects the ones you already have (Steam's `compatibilitytools.d`, umu) and can download GE-Proton or UMU-Proton for you.
 
 ---
+
+<a id="install-umbral"></a>
 
 ## 🚀 Installation
 
@@ -194,6 +226,8 @@ sudo pacman -Rns umbral
 Your prefixes (`~/Games/umbral/`) and settings (`~/.config/umbral/`) are left untouched.
 
 ---
+
+<a id="using-umbral"></a>
 
 ## 🖱️ Usage
 
